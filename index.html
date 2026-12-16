@@ -207,15 +207,6 @@
             </dl>
         </section>
 
-        <section id="sampleRecord" hidden>
-            <h2>Example patient record</h2>
-            <p>Fictional sample data, separate from the signed-in patient's record.</p>
-            <dl class="identity" id="sampleDetails"></dl>
-            <h3>Medications</h3>
-            <ul class="medications" id="sampleMedications"></ul>
-            <a href="index.html?demo=1">Open full sample dashboard</a>
-        </section>
-
         <section id="resultsSection" aria-busy="true">
 
             <h2>Recent Results</h2>
@@ -314,6 +305,11 @@
 
     // Calculates the patient's age using their birth date.
     function calculateAge(birthDate) {
+        if (/^\d{4}$/.test(birthDate || "")) {
+            const upper = new Date().getFullYear() - Number(birthDate);
+            return upper > 0 ? (upper - 1) + "–" + upper + " years (approx.)" : missing;
+        }
+
         if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate || "")) {
             return missing;
         }
@@ -692,14 +688,14 @@
     }
 
     // Explicit demo mode uses fictional, in-memory FHIR records only.
-    // These records never get mixed into the authorized patient's data.
+    // Example values are labeled and never sent to the FHIR server.
     function createDemoClient() {
         const id = "demo-patient";
         const subject = { reference: "Patient/" + id };
         const patient = {
             resourceType: "Patient", id,
-            name: [{ use: "official", given: ["Amina"], family: "Example" }],
-            gender: "female", birthDate: "1984-06-15"
+            name: [{ use: "official", text: "A. Muster (GlucoCare Demo)" }],
+            gender: "male", birthDate: "2010"
         };
         const date = "2026-12-10";
         const loinc = (code, display) => ({
@@ -756,65 +752,41 @@
         };
     }
 
-    // A separate, clearly labeled example record illustrates the complete
-    // dashboard when a signed-in sandbox patient has missing measurements or orders.
-    async function showSampleRecord() {
+    // Only the known fictional SMART sandbox patient may use this example data.
+    // Actual recorded values are never overwritten, and examples are labeled.
+    async function fillMusterExamples() {
         const demo = createDemoClient();
-        const patient = await demo.patient.read();
-        const query = "?patient=" + encodeURIComponent(demo.patient.id);
-        const observations = await demo.request("Observation" + query);
-        const medications = await demo.request("MedicationRequest" + query);
+        const observations = await demo.request("Observation?patient=" + demo.patient.id);
+        const fields = [
+            ["height", "8302-2"], ["bp", "85354-9"],
+            ["hdl", "2085-9"], ["ldl", "13457-7"]
+        ];
+        let addedResults = false;
 
-        const details = document.getElementById("sampleDetails");
-        const list = document.getElementById("sampleMedications");
-        details.textContent = "";
-        list.textContent = "";
+        for (const [id, code] of fields) {
+            if (document.getElementById(id).textContent !== missing) continue;
 
-        const addDetail = (label, value) => {
-            const row = document.createElement("div");
-            const dt = document.createElement("dt");
-            const dd = document.createElement("dd");
-            dt.textContent = label;
-            dd.textContent = value;
-            row.appendChild(dt);
-            row.appendChild(dd);
-            details.appendChild(row);
-        };
+            if (id === "bp") {
+                displayBloodPressure(observations);
+            } else {
+                displayResult(id, newest(observations, code));
+            }
 
-        const formatQuantity = observation => {
-            const q = quantity(observation);
-            return q ? (q.value + " " + q.unit).trim() : missing;
-        };
-
-        addDetail("Full Name", patientName(patient));
-        addDetail("Gender", patient.gender || missing);
-        addDetail("Date of Birth", formatDate(patient.birthDate) || missing);
-        addDetail("Age", calculateAge(patient.birthDate));
-        addDetail("Height", formatQuantity(newest(observations, "8302-2")));
-        const panel = newest(observations, "85354-9");
-        const systolic = quantity(panel?.component?.find(c => hasCode(c, "8480-6")));
-        const diastolic = quantity(panel?.component?.find(c => hasCode(c, "8462-4")));
-        addDetail("Blood pressure", systolic && diastolic
-            ? systolic.value + "/" + diastolic.value + " " + systolic.unit : missing);
-        addDetail("HDL", formatQuantity(newest(observations, "2085-9")));
-        addDetail("LDL", formatQuantity(newest(observations, "13457-7")));
-
-        for (const order of medications) {
-            const item = document.createElement("li");
-            const name = document.createElement("strong");
-            name.textContent = await medicationName(order, demo);
-            const directions = document.createElement("p");
-            directions.textContent = "Directions: " + medicationDirections(order);
-            const meta = document.createElement("small");
-            meta.textContent = "Status: " + order.status +
-                " | Ordered: " + formatDate(order.authoredOn);
-            item.appendChild(name);
-            item.appendChild(directions);
-            item.appendChild(meta);
-            list.appendChild(item);
+            const dateNode = document.getElementById(id + "Date");
+            dateNode.textContent = [dateNode.textContent, "Sample value"]
+                .filter(Boolean).join(" · ");
+            addedResults = true;
         }
 
-        document.getElementById("sampleRecord").hidden = false;
+        if (addedResults) {
+            show("resultsStatus", "Sample values are shown where the sandbox has no matching results.");
+        }
+
+        if (document.getElementById("medicationsStatus").textContent ===
+                "No medication orders were found for this patient.") {
+            await loadMedications(demo);
+            show("medicationsStatus", "Sample medication orders (not real prescriptions).");
+        }
     }
 
     // Restores the authorized session and reads patient demographics.
@@ -890,15 +862,9 @@
         if (isDemo) {
             show("resultsStatus", "Sample measurements and lab results.");
             show("medicationsStatus", "Sample medication orders (not real prescriptions).");
-        } else {
-            const incompleteResults = ["height", "bp", "hdl", "ldl"].some(id =>
-                [missing, "Unavailable", "Loading..."].includes(document.getElementById(id).textContent)
-            );
-            const noMedications = document.getElementById("medicationsList").children.length === 0;
-
-            if (incompleteResults || noMedications) {
-                await showSampleRecord();
-            }
+        } else if (String(client.patient.id) === "5125790" &&
+            document.getElementById("name").textContent === "A. Muster (GlucoCare Demo)") {
+            await fillMusterExamples();
         }
     }
 
