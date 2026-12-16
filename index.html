@@ -98,6 +98,26 @@
             font-weight: normal;
         }
 
+        .medications {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .medications li {
+            padding: 16px 0;
+            border-bottom: 1px solid #d3dde3;
+            overflow-wrap: anywhere;
+        }
+
+        .medications li:last-child {
+            border-bottom: none;
+        }
+
+        .medications p {
+            margin: 6px 0;
+        }
+
         button {
             background: #123b49;
             color: white;
@@ -230,6 +250,12 @@
 
             </dl>
 
+        </section>
+
+        <section id="medicationsSection" aria-busy="true">
+            <h2>Medications</h2>
+            <p id="medicationsStatus" role="status">Loading your medications...</p>
+            <ul id="medicationsList" class="medications"></ul>
         </section>
 
         <button id="signOut">Sign out</button>
@@ -512,6 +538,138 @@
         }
     }
 
+    // Reads the name of a coded medication or other FHIR concept.
+    function conceptText(concept) {
+        return concept?.text ||
+            concept?.coding?.find(c => c?.display)?.display ||
+            concept?.coding?.find(c => c?.code)?.code ||
+            "";
+    }
+
+    // MedicationRequest may contain a coded medication or refer to a Medication.
+    async function medicationName(request, client) {
+        const coded = conceptText(request.medicationCodeableConcept);
+        if (coded) return coded;
+
+        const reference = request.medicationReference;
+        if (reference?.display) return reference.display;
+
+        const ref = reference?.reference || "";
+        if (ref.startsWith("#")) {
+            const medication = (request.contained || []).find(
+                resource => resource.resourceType === "Medication" &&
+                    resource.id === ref.slice(1)
+            );
+            return conceptText(medication?.code) || "Medication name not recorded";
+        }
+
+        // Only follow relative Medication references on the authorized FHIR server.
+        // If the server does not allow this read, keep the rest of the order visible.
+        if (/^Medication\/[A-Za-z0-9.-]+$/.test(ref)) {
+            try {
+                const medication = await client.request(ref);
+                if (medication?.resourceType === "Medication") {
+                    return conceptText(medication.code) || "Medication name not recorded";
+                }
+            } catch (error) {
+                // The medication order may be readable even if its reference is not.
+            }
+        }
+
+        return "Medication name not recorded";
+    }
+
+    // Shows recorded dosage instructions without inventing missing instructions.
+    function medicationDirections(request) {
+        return (request.dosageInstruction || []).map(instruction => {
+            if (instruction.text) return instruction.text;
+            if (instruction.patientInstruction) return instruction.patientInstruction;
+
+            const doses = (instruction.doseAndRate || []).map(entry => {
+                const dose = entry.doseQuantity;
+                return typeof dose?.value === "number"
+                    ? [dose.value, dose.unit || dose.code].filter(v => v !== undefined && v !== "").join(" ")
+                    : "";
+            }).filter(Boolean);
+
+            return [
+                ...doses,
+                conceptText(instruction.route),
+                conceptText(instruction.timing?.code)
+            ].filter(Boolean).join(" · ");
+        }).filter(Boolean).join("; ") || "Not recorded";
+    }
+
+    // Fetches medication orders for the signed-in patient only.
+    async function loadMedications(client) {
+        const list = document.getElementById("medicationsList");
+        list.textContent = "";
+
+        try {
+            const patientId = client.patient.id;
+            if (!patientId) throw new Error("Patient ID unavailable");
+
+            const params = new URLSearchParams({ patient: patientId });
+            const response = await client.request(
+                "MedicationRequest?" + params.toString(),
+                { flat: true, pageLimit: 0 }
+            );
+
+            if (!Array.isArray(response)) {
+                throw new Error("Unexpected medication response");
+            }
+
+            const medications = response.filter(request =>
+                request?.resourceType === "MedicationRequest" &&
+                request.subject?.reference?.split("/").slice(-2).join("/") ===
+                    "Patient/" + patientId &&
+                request.status !== "entered-in-error"
+            ).sort((a, b) =>
+                (Date.parse(b.authoredOn) || 0) - (Date.parse(a.authoredOn) || 0)
+            );
+
+            if (!medications.length) {
+                show("medicationsStatus", "No medication orders were found for this patient.");
+                return;
+            }
+
+            // Render using textContent so FHIR data cannot inject HTML.
+            const names = await Promise.all(medications.map(request =>
+                medicationName(request, client)
+            ));
+
+            medications.forEach((request, index) => {
+                const item = document.createElement("li");
+                const name = document.createElement("strong");
+                name.textContent = names[index];
+                item.appendChild(name);
+
+                const directions = document.createElement("p");
+                directions.textContent = "Directions: " + medicationDirections(request);
+                item.appendChild(directions);
+
+                const details = document.createElement("small");
+                const date = formatDate(request.authoredOn);
+                details.textContent = "Status: " + (request.status || "Unknown") +
+                    (date ? " | Ordered: " + date : "");
+                item.appendChild(details);
+
+                list.appendChild(item);
+            });
+
+            show("medicationsStatus",
+                "Recorded medication orders, including past and current prescriptions.");
+
+        } catch (error) {
+            list.textContent = "";
+            show("medicationsStatus",
+                "Unable to load medications. Please sign out and sign in again.");
+        } finally {
+            document.getElementById("medicationsSection")
+                .setAttribute("aria-busy", "false");
+        }
+    }
+
     // Clears the local SMART session and returns to the signed-out page.
     function signOut(client) {
         if (client.state?.key) {
@@ -578,7 +736,7 @@
             console.error(error);
         }
 
-        await loadObservations(client);
+        await Promise.all([loadObservations(client), loadMedications(client)]);
     }
 
     start();
