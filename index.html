@@ -207,6 +207,15 @@
             </dl>
         </section>
 
+        <section id="sampleRecord" hidden>
+            <h2>Example patient record</h2>
+            <p>Fictional sample data, separate from the signed-in patient's record.</p>
+            <dl class="identity" id="sampleDetails"></dl>
+            <h3>Medications</h3>
+            <ul class="medications" id="sampleMedications"></ul>
+            <a href="index.html?demo=1">Open full sample dashboard</a>
+        </section>
+
         <section id="resultsSection" aria-busy="true">
 
             <h2>Recent Results</h2>
@@ -747,6 +756,67 @@
         };
     }
 
+    // A separate, clearly labeled example record illustrates the complete
+    // dashboard when a signed-in sandbox patient has missing measurements or orders.
+    async function showSampleRecord() {
+        const demo = createDemoClient();
+        const patient = await demo.patient.read();
+        const query = "?patient=" + encodeURIComponent(demo.patient.id);
+        const observations = await demo.request("Observation" + query);
+        const medications = await demo.request("MedicationRequest" + query);
+
+        const details = document.getElementById("sampleDetails");
+        const list = document.getElementById("sampleMedications");
+        details.textContent = "";
+        list.textContent = "";
+
+        const addDetail = (label, value) => {
+            const row = document.createElement("div");
+            const dt = document.createElement("dt");
+            const dd = document.createElement("dd");
+            dt.textContent = label;
+            dd.textContent = value;
+            row.appendChild(dt);
+            row.appendChild(dd);
+            details.appendChild(row);
+        };
+
+        const formatQuantity = observation => {
+            const q = quantity(observation);
+            return q ? (q.value + " " + q.unit).trim() : missing;
+        };
+
+        addDetail("Full Name", patientName(patient));
+        addDetail("Gender", patient.gender || missing);
+        addDetail("Date of Birth", formatDate(patient.birthDate) || missing);
+        addDetail("Age", calculateAge(patient.birthDate));
+        addDetail("Height", formatQuantity(newest(observations, "8302-2")));
+        const panel = newest(observations, "85354-9");
+        const systolic = quantity(panel?.component?.find(c => hasCode(c, "8480-6")));
+        const diastolic = quantity(panel?.component?.find(c => hasCode(c, "8462-4")));
+        addDetail("Blood pressure", systolic && diastolic
+            ? systolic.value + "/" + diastolic.value + " " + systolic.unit : missing);
+        addDetail("HDL", formatQuantity(newest(observations, "2085-9")));
+        addDetail("LDL", formatQuantity(newest(observations, "13457-7")));
+
+        for (const order of medications) {
+            const item = document.createElement("li");
+            const name = document.createElement("strong");
+            name.textContent = await medicationName(order, demo);
+            const directions = document.createElement("p");
+            directions.textContent = "Directions: " + medicationDirections(order);
+            const meta = document.createElement("small");
+            meta.textContent = "Status: " + order.status +
+                " | Ordered: " + formatDate(order.authoredOn);
+            item.appendChild(name);
+            item.appendChild(directions);
+            item.appendChild(meta);
+            list.appendChild(item);
+        }
+
+        document.getElementById("sampleRecord").hidden = false;
+    }
+
     // Restores the authorized session and reads patient demographics.
     // Patient information appears before observations are requested.
     async function start() {
@@ -820,6 +890,15 @@
         if (isDemo) {
             show("resultsStatus", "Sample measurements and lab results.");
             show("medicationsStatus", "Sample medication orders (not real prescriptions).");
+        } else {
+            const incompleteResults = ["height", "bp", "hdl", "ldl"].some(id =>
+                [missing, "Unavailable", "Loading..."].includes(document.getElementById(id).textContent)
+            );
+            const noMedications = document.getElementById("medicationsList").children.length === 0;
+
+            if (incompleteResults || noMedications) {
+                await showSampleRecord();
+            }
         }
     }
 
