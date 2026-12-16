@@ -52,15 +52,6 @@
             border-radius: 12px;
         }
 
-        .demoNotice {
-            margin-top: 20px;
-            padding: 14px 18px;
-            border: 1px solid #d8ad57;
-            border-radius: 8px;
-            background: #fff5dc;
-            color: #63410c;
-        }
-
         .identity {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -177,12 +168,6 @@
         <p>Patient Portal</p>
         <h1 id="title">My Health Record</h1>
     </header>
-
-    <p id="demoNotice" class="demoNotice" hidden>
-        <strong>Demo mode — fictional patient.</strong>
-        All information and medication orders below are made up for demonstration only.
-        They are not a real medical record or medical advice.
-    </p>
 
     <p id="status" role="status">Loading patient information...</p>
 
@@ -793,7 +778,6 @@
         document.getElementById("record").hidden = false;
 
         if (isDemo) {
-            document.getElementById("demoNotice").hidden = false;
             show("signOut", "Sign in with SMART");
             document.getElementById("signOut").onclick = function() {
                 window.location.assign("https://ramlamohamed722.github.io/Smart-App/launch.html");
