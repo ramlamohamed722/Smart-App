@@ -766,32 +766,37 @@
     // Patient information appears before observations are requested.
     async function start() {
 
-        const isDemo = new URLSearchParams(window.location.search).get("demo") === "1";
+        const params = new URLSearchParams(window.location.search);
+        const isOAuthCallback = params.has("code") || params.has("state") || params.has("error");
+        let isDemo = params.get("demo") === "1";
         let client;
 
         try {
 
             client = isDemo ? createDemoClient() : await FHIR.oauth2.ready();
+            if (!client?.patient?.id) throw new Error("No authorized patient session");
 
         } catch (error) {
 
-            show(
-                "status",
-                "You are not signed in or your session has expired."
-            );
+            // Keep sign-in errors visible rather than silently replacing an OAuth
+            // callback with demo data. Otherwise the homepage opens the demo.
+            if (isOAuthCallback && !isDemo) {
+                show("status", "Sign-in could not be completed. Try signing in again or view the demo.");
+                document.getElementById("signedOut").hidden = false;
+                return;
+            }
 
-            document.getElementById("signedOut").hidden = false;
-
-            return;
+            isDemo = true;
+            client = createDemoClient();
         }
 
         document.getElementById("record").hidden = false;
 
         if (isDemo) {
             document.getElementById("demoNotice").hidden = false;
-            show("signOut", "Exit demo");
+            show("signOut", "Sign in with SMART");
             document.getElementById("signOut").onclick = function() {
-                window.location.replace("index.html");
+                window.location.assign("https://ramlamohamed722.github.io/Smart-App/launch.html");
             };
         } else {
             document.getElementById("signOut").onclick = function() {
