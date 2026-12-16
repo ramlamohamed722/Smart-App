@@ -37,10 +37,10 @@
             + "/fhir";
 
         // Starts sign-in and requests read-only access
-        // to patient information and observations.
+        // to patient information, observations and medication orders.
         FHIR.oauth2.authorize({
             clientId: "my_web_app",
-            scope: "launch/patient openid fhirUser patient/Patient.read patient/Observation.read",
+            scope: "launch/patient openid fhirUser patient/Patient.read patient/Observation.read patient/MedicationRequest.read",
             redirectUri: "https://ramlamohamed722.github.io/Smart-App/index.html",
             iss: sandboxIss
         }).catch(function(error) {
