@@ -52,6 +52,15 @@
             border-radius: 12px;
         }
 
+        .demoNotice {
+            margin-top: 20px;
+            padding: 14px 18px;
+            border: 1px solid #d8ad57;
+            border-radius: 8px;
+            background: #fff5dc;
+            color: #63410c;
+        }
+
         .identity {
             display: grid;
             grid-template-columns: 1fr 1fr;
@@ -169,11 +178,18 @@
         <h1 id="title">My Health Record</h1>
     </header>
 
+    <p id="demoNotice" class="demoNotice" hidden>
+        <strong>Demo mode — fictional patient.</strong>
+        All information and medication orders below are made up for demonstration only.
+        They are not a real medical record or medical advice.
+    </p>
+
     <p id="status" role="status">Loading patient information...</p>
 
     <nav id="signedOut" hidden>
         <a href="https://ramlamohamed722.github.io/Smart-App/launch.html">Sign in</a>
         <a href="https://ramlamohamed722.github.io/Smart-App/health.html">Health check</a>
+        <a href="index.html?demo=1">View demo patient</a>
     </nav>
 
     <div id="record" hidden>
@@ -681,15 +697,81 @@
         window.location.replace("https://ramlamohamed722.github.io/Smart-App/index.html");
     }
 
+    // Explicit demo mode uses fictional, in-memory FHIR records only.
+    // These records never get mixed into the authorized patient's data.
+    function createDemoClient() {
+        const id = "demo-patient";
+        const subject = { reference: "Patient/" + id };
+        const patient = {
+            resourceType: "Patient", id,
+            name: [{ use: "official", given: ["Amina"], family: "Example" }],
+            gender: "female", birthDate: "1984-06-15"
+        };
+        const date = "2026-12-10";
+        const loinc = (code, display) => ({
+            coding: [{ system: "http://loinc.org", code, display }]
+        });
+        const observation = (code, display, value, unit) => ({
+            resourceType: "Observation", status: "final",
+            subject, effectiveDateTime: date,
+            code: loinc(code, display),
+            valueQuantity: { value, unit }
+        });
+        const observations = [
+            observation("8302-2", "Height", 165, "cm"),
+            {
+                resourceType: "Observation", status: "final",
+                subject, effectiveDateTime: date,
+                code: loinc("85354-9", "Blood pressure panel"),
+                component: [
+                    { code: loinc("8480-6", "Systolic blood pressure"),
+                      valueQuantity: { value: 122, unit: "mmHg" } },
+                    { code: loinc("8462-4", "Diastolic blood pressure"),
+                      valueQuantity: { value: 78, unit: "mmHg" } }
+                ]
+            },
+            observation("2085-9", "HDL cholesterol", 58, "mg/dL"),
+            observation("13457-7", "LDL cholesterol", 105, "mg/dL")
+        ];
+        const medication = (id, name, directions, status, authoredOn) => ({
+            resourceType: "MedicationRequest", id,
+            subject, status, intent: "order", authoredOn,
+            medicationCodeableConcept: { text: name },
+            dosageInstruction: [{ text: directions }]
+        });
+        const medications = [
+            medication("demo-med-1", "Amlodipine 5 mg",
+                "Take 1 tablet by mouth daily.", "active", "2026-12-10"),
+            medication("demo-med-2", "Atorvastatin 20 mg",
+                "Take 1 tablet by mouth daily.", "active", "2026-11-18"),
+            medication("demo-med-3", "Cetirizine 10 mg",
+                "Take 1 tablet by mouth as needed for allergies.", "completed", "2026-10-01")
+        ];
+
+        return {
+            patient: { id, read: async () => patient },
+            request: async path => {
+                const [resource, query] = path.split("?");
+                if (new URLSearchParams(query).get("patient") !== id) {
+                    throw new Error("Demo patient mismatch");
+                }
+                if (resource === "Observation") return observations;
+                if (resource === "MedicationRequest") return medications;
+                throw new Error("Unsupported demo request");
+            }
+        };
+    }
+
     // Restores the authorized session and reads patient demographics.
     // Patient information appears before observations are requested.
     async function start() {
 
+        const isDemo = new URLSearchParams(window.location.search).get("demo") === "1";
         let client;
 
         try {
 
-            client = await FHIR.oauth2.ready();
+            client = isDemo ? createDemoClient() : await FHIR.oauth2.ready();
 
         } catch (error) {
 
@@ -705,9 +787,17 @@
 
         document.getElementById("record").hidden = false;
 
-        document.getElementById("signOut").onclick = function() {
-            signOut(client);
-        };
+        if (isDemo) {
+            document.getElementById("demoNotice").hidden = false;
+            show("signOut", "Exit demo");
+            document.getElementById("signOut").onclick = function() {
+                window.location.replace("index.html");
+            };
+        } else {
+            document.getElementById("signOut").onclick = function() {
+                signOut(client);
+            };
+        }
 
         try {
 
@@ -737,6 +827,11 @@
         }
 
         await Promise.all([loadObservations(client), loadMedications(client)]);
+
+        if (isDemo) {
+            show("resultsStatus", "Sample measurements and lab results.");
+            show("medicationsStatus", "Sample medication orders (not real prescriptions).");
+        }
     }
 
     start();
