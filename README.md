@@ -1,31 +1,28 @@
 # SMART Patient App
 
-A patient-facing SMART on FHIR app for GitHub Pages. The patient signs in against the SMART Health IT R4 sandbox. The app builds an International Patient Summary from that record and can create a SMART Health Link for it.
+A patient-facing SMART on FHIR R4 dashboard hosted on GitHub Pages.
+
+## Open the app
+
+**[Open the live app](https://ramlamohamed722.github.io/Smart-App/)** — opens the fictional demo patient when no SMART session is active. No sign-in is needed to view the demo.
+
+- [View the fictional demo patient](https://ramlamohamed722.github.io/Smart-App/index.html?demo=1)
+- [Sign in to the SMART R4 sandbox](https://ramlamohamed722.github.io/Smart-App/launch.html)
+- [Hosting health check](https://ramlamohamed722.github.io/Smart-App/health.html)
+
+The dashboard displays patient demographics, height, blood pressure, HDL and LDL, and medication orders with recorded instructions, statuses and dates. Demo data is clearly labeled fictional and never mixed with signed-in patient data.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | App home and OAuth redirect target. Shows an International Patient Summary and can create a SMART Health Link. |
-| `launch.html` | Patient standalone launch. Calls `FHIR.oauth2.authorize()`. |
-| `health.html` | Static hosting smoke check. |
-| `.nojekyll` | Serves the files as-is on GitHub Pages. |
-| `README.md` | Publishing instructions and how to sign in. |
+| `index.html` | Dashboard, demo patient, and OAuth redirect target |
+| `launch.html` | Read-only standalone SMART patient sign-in |
+| `health.html` | Static hosting health check |
+| `.nojekyll` | Serves files as-is on GitHub Pages |
 
-## Publish and verify
+## Publishing
 
-1. Put these files, including `.nojekyll`, at the root of a GitHub project repository and push them to `main`.
-2. In **Settings → Pages → Build and deployment**, select **Deploy from a branch**, then **main** and **/(root)**. Save.
-3. After deployment, open `launch.html` and sign in as a patient. The app opens `index.html` and shows the summary sections. **Create health link** encrypts the summary, hosts it on the public [SHL demo API](https://api.vaxx.link), and shows a QR code you can scan right away.
+In the repository, open **Settings → Pages** and deploy from the `main` branch at `/(root)`. The app uses static HTML and JavaScript and does not require a backend or build step.
 
-| Page | Default GitHub Pages URL |
-| --- | --- |
-| App, after sign-in | `https://<owner>.github.io/<repo>/` |
-| Health check | `https://<owner>.github.io/<repo>/health.html` |
-| Patient sign-in | `https://<owner>.github.io/<repo>/launch.html` |
-
-These URLs assume a project site with the default domain. A repository named `<owner>.github.io` publishes at `https://<owner>.github.io/`, with the file paths directly under that root. [GitHub Pages setup](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
-
-## Patient sign-in
-
-`launch.html` starts a standalone launch at the [SMART Health IT R4 sandbox](https://launch.smarthealthit.org/). The scope includes `patient/Patient.read` plus the summary resources (AllergyIntolerance, Condition, MedicationRequest, Immunization, Observation). The sandbox does not implement `Patient/$summary`, so `index.html` assembles the [International Patient Summary](https://hl7.org/fhir/uv/ips/) in the browser. **Create health link** encrypts that document and hosts it on the public [SHL demo API](https://api.vaxx.link), then builds a [SMART Health Link](https://hl7.org/fhir/uv/smart-health-cards-and-links/links-specification.html) you can scan in the [viewer](https://viewer.tcpdev.org/). [HL7 SMART App Launch](https://hl7.org/fhir/smart-app-launch/app-launch.html)
+The SMART sign-in requests read-only access to Patient, Observation and MedicationRequest resources.
